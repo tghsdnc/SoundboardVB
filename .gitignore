@@ -1,0 +1,8 @@
+.cache/
+publish/
+release/
+**/bin/
+**/obj/
+.vs/
+config.json
+*.user

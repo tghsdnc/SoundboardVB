@@ -1,0 +1,152 @@
+<Window x:Class="SoundboardVB.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="音频控制板 VB"
+        Icon="app.ico"
+        Width="520" Height="380"
+        MinWidth="440" MinHeight="220"
+        WindowStartupLocation="CenterScreen"
+        SizeChanged="Window_SizeChanged"
+        Closing="Window_Closing">
+
+    <DockPanel LastChildFill="True">
+        <!-- Minimal bottom StatusBar -->
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem HorizontalContentAlignment="Stretch">
+                <TextBlock x:Name="StatusText" Text="就绪" TextTrimming="CharacterEllipsis"/>
+            </StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="GridInfoText" Text="0×0" VerticalAlignment="Center"/>
+                    <Button x:Name="InfoBtn" Content="关于" Margin="8,0,0,0" Padding="8,0" Click="InfoBtn_Click"/>
+                </StackPanel>
+            </StatusBarItem>
+        </StatusBar>
+
+        <Grid Margin="6,6,6,4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Row 0: Output device + Refresh + Language (borderless) -->
+            <Grid Grid.Row="0" Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="OutputLabelText" Grid.Column="0" Text="输出:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox x:Name="OutputDeviceCombo" Grid.Column="1" VerticalAlignment="Center"
+                          SelectionChanged="OutputDeviceCombo_SelectionChanged"/>
+                <Button x:Name="RefreshBtn" Grid.Column="2" Content="刷新" Margin="6,0,0,0" Padding="8,1"
+                        Click="RefreshDevices_Click"/>
+                <TextBlock Grid.Column="3" Text="Language:" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                <ComboBox x:Name="LanguageCombo" Grid.Column="4" Width="76"
+                          VerticalAlignment="Center" SelectionChanged="LanguageCombo_SelectionChanged"/>
+            </Grid>
+
+            <!-- Row 1: Input passthrough + Gain (slider + textbox) -->
+            <Grid Grid.Row="1" Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="74"/>
+                    <ColumnDefinition Width="38"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,8,0">
+                    <ToggleButton x:Name="MicPassthroughCheck" Content="直通" Padding="10,1"
+                                  VerticalAlignment="Center" Click="MicPassthroughCheck_Click"/>
+                </StackPanel>
+                <ComboBox x:Name="InputDeviceCombo" Grid.Column="1" VerticalAlignment="Center"
+                          SelectionChanged="InputDeviceCombo_SelectionChanged"/>
+                <TextBlock x:Name="GainLabelText" Grid.Column="2" Text="增益" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                <Slider x:Name="MicVolumeSlider" Grid.Column="3" Minimum="0" Maximum="200" Value="100"
+                        VerticalAlignment="Center" ValueChanged="MicVolumeSlider_ValueChanged"/>
+                <TextBox x:Name="MicVolumeBox" Grid.Column="4" Text="100" Margin="4,0,0,0"
+                         VerticalAlignment="Center" HorizontalContentAlignment="Center"
+                         TextChanged="MicVolumeBox_TextChanged"/>
+                <TextBlock Grid.Column="5" Text="%" VerticalAlignment="Center" Margin="2,0,0,0"/>
+            </Grid>
+
+            <!-- Row 2: Borderless responsive fixed-size button grid -->
+            <ScrollViewer x:Name="PadScrollViewer" Grid.Row="2"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          SizeChanged="PadScrollViewer_SizeChanged">
+                <WrapPanel x:Name="PadPanel" Orientation="Horizontal"/>
+            </ScrollViewer>
+
+            <!-- Row 3: Volume/Delay/Monitor/Stop & Effect/Intensity/MicMonitor (shared columns for alignment) -->
+            <Grid Grid.Row="3" Margin="0,6,0,2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="100"/>
+                    <ColumnDefinition Width="38"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="40"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Sub-row 0: Volume, Delay, Monitor, Stop -->
+                <TextBlock x:Name="VolumeLabelText" Grid.Row="0" Grid.Column="0" Text="音量" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                <Slider x:Name="SoundVolumeSlider" Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="200" Value="100"
+                        VerticalAlignment="Center" Margin="0,0,0,4" ValueChanged="SoundVolumeSlider_ValueChanged"/>
+                <TextBox x:Name="SoundVolumeBox" Grid.Row="0" Grid.Column="2" Text="100" Margin="4,0,0,4"
+                         VerticalAlignment="Center" HorizontalContentAlignment="Center"
+                         TextChanged="SoundVolumeBox_TextChanged"/>
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="%" VerticalAlignment="Center" Margin="2,0,10,4"/>
+
+                <TextBlock x:Name="DelayLabelText" Grid.Row="0" Grid.Column="4" Text="延迟" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                <TextBox x:Name="DelayTextBox" Grid.Row="0" Grid.Column="5" Text="0" Margin="0,0,0,4"
+                         VerticalAlignment="Center" HorizontalContentAlignment="Center"
+                         TextChanged="DelayTextBox_TextChanged"/>
+                <TextBlock x:Name="SecondsUnitText" Grid.Row="0" Grid.Column="6" Text="秒" VerticalAlignment="Center" Margin="3,0,0,4"/>
+
+                <ToggleButton x:Name="MonitorBtn" Grid.Row="0" Grid.Column="7" Content="语音包监听" Margin="12,0,0,4" Padding="10,1"
+                              VerticalAlignment="Center" Click="MonitorBtn_Click"/>
+
+                <Button x:Name="StopAllBtn" Grid.Row="0" Grid.Column="9" Content="停止" Margin="8,0,0,4" Padding="12,1"
+                        VerticalAlignment="Center" Click="StopAll_Click"/>
+
+                <!-- Sub-row 1: Voice Effect, Intensity (bounded & aligned with Delay seconds), Mic Monitor -->
+                <TextBlock x:Name="EffectLabelText" Grid.Row="1" Grid.Column="0" Text="变音" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                <ComboBox x:Name="EffectCombo" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center"
+                          SelectionChanged="EffectCombo_SelectionChanged"/>
+
+                <Grid Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" Margin="4,0,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="38"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="IntensityLabelText" Grid.Column="0" Text="程度" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <Slider x:Name="IntensitySlider" Grid.Column="1" Minimum="0" Maximum="100" Value="100"
+                            VerticalAlignment="Center" ValueChanged="IntensitySlider_ValueChanged"/>
+                    <TextBox x:Name="IntensityBox" Grid.Column="2" Text="100" Margin="4,0,0,0"
+                             VerticalAlignment="Center" HorizontalContentAlignment="Center"
+                             TextChanged="IntensityBox_TextChanged"/>
+                    <TextBlock Grid.Column="3" Text="%" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                </Grid>
+
+                <ToggleButton x:Name="MicMonitorBtn" Grid.Row="1" Grid.Column="7" Content="麦克风侦听" Margin="12,0,0,0" Padding="10,1"
+                              VerticalAlignment="Center" Click="MicMonitorBtn_Click"/>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</Window>

@@ -1,0 +1,31 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish both variants
+        shell: pwsh
+        working-directory: src
+        run: |
+          dotnet publish SoundboardVB.csproj -c Release -o ../out/sc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet publish SoundboardVB.csproj -c Release --self-contained false -p:EnableCompressionInSingleFile=false -o ../out/fd
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Zip and create release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          Compress-Archive out/sc/* "SoundboardVB-$tag-win-x64.zip"
+          Compress-Archive out/fd/* "SoundboardVB-$tag-win-x64-requires-net10.zip"
+          gh release create $tag "SoundboardVB-$tag-win-x64.zip" "SoundboardVB-$tag-win-x64-requires-net10.zip" --title $tag --generate-notes
