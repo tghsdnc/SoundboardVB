@@ -22,3 +22,4 @@ VB-Cable 音频控制板（WPF / .NET 10，Windows x64）。
 ```
 cd src
 dotnet publish SoundboardVB.csproj -c Release
+```
