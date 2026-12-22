@@ -36,6 +36,8 @@ public sealed class AppConfig
     public string Language { get; set; } = "zh-CN";
     public double PlayDelaySeconds { get; set; } = 0;
     public bool UseRelativePaths { get; set; }
+    public string? CustomTitle { get; set; }
+    public string? CustomIconPath { get; set; }
     public double WindowWidth { get; set; } = 520;
     public double WindowHeight { get; set; } = 360;
     public List<SoundSlotConfig> Slots { get; set; } = new();

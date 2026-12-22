@@ -18,7 +18,7 @@
             <StatusBarItem HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="GridInfoText" Text="0×0" VerticalAlignment="Center"/>
-                    <Button x:Name="InfoBtn" Content="关于" Margin="8,0,0,0" Padding="8,0" Click="InfoBtn_Click"/>
+                    <Button x:Name="InfoBtn" Content="设置" Margin="8,0,0,0" Padding="8,0" Click="InfoBtn_Click"/>
                 </StackPanel>
             </StatusBarItem>
         </StatusBar>

@@ -124,7 +124,7 @@ public partial class MainWindow : Window
 
     private void ApplyLanguage()
     {
-        Title = _lang["WindowTitle"];
+        ApplyBranding();
         OutputLabelText.Text = _lang["OutputLabel"];
         RefreshBtn.Content = _lang["Refresh"];
         MicPassthroughCheck.Content = _lang["Passthrough"];
