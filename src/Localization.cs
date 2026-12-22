@@ -45,7 +45,11 @@ public sealed class Localization
                 try
                 {
                     string json = File.ReadAllText(file);
-                    var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                    var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json, new JsonSerializerOptions
+                    {
+                        ReadCommentHandling = JsonCommentHandling.Skip,
+                        AllowTrailingCommas = true
+                    });
                     if (dict == null || dict.Count == 0) continue;
 
                     string code = Path.GetFileNameWithoutExtension(file);
@@ -105,8 +109,19 @@ public sealed class Localization
         }
     }
 
-    public string Format(string key, params object[] args) =>
-        string.Format(this[key], args);
+    public string Format(string key, params object[] args)
+    {
+        try
+        {
+            return string.Format(this[key], args);
+        }
+        catch (FormatException)
+        {
+            // A broken placeholder in an external language file must not crash the app.
+            string fallback = EnUs.TryGetValue(key, out var en) ? en : key;
+            return string.Format(fallback, args);
+        }
+    }
 
     public string EffectName(VoiceEffectMode mode) => this[$"Effect_{mode}"];
 

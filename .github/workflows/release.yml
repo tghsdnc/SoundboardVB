@@ -20,12 +20,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet publish SoundboardVB.csproj -c Release --self-contained false -p:EnableCompressionInSingleFile=false -o ../out/fd
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Zip and create release
+      - name: Create release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          Compress-Archive out/sc/* "SoundboardVB-$tag-win-x64.zip"
-          Compress-Archive out/fd/* "SoundboardVB-$tag-win-x64-requires-net10.zip"
-          gh release create $tag "SoundboardVB-$tag-win-x64.zip" "SoundboardVB-$tag-win-x64-requires-net10.zip" --title $tag --generate-notes
+          Copy-Item out/sc/SoundboardVB.exe "SoundboardVB-$tag-win-x64.exe"
+          Copy-Item out/fd/SoundboardVB.exe "SoundboardVB-$tag-win-x64-requires-net10.exe"
+          gh release create $tag "SoundboardVB-$tag-win-x64.exe" "SoundboardVB-$tag-win-x64-requires-net10.exe" lang/ja-JP.json --title $tag --generate-notes
