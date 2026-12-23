@@ -38,6 +38,7 @@ public sealed class AppConfig
     public bool UseRelativePaths { get; set; }
     public string? CustomTitle { get; set; }
     public string? CustomIconPath { get; set; }
+    public string? ShortcutName { get; set; }
     public double WindowWidth { get; set; } = 520;
     public double WindowHeight { get; set; } = 360;
     public List<SoundSlotConfig> Slots { get; set; } = new();

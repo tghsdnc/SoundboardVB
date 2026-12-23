@@ -37,10 +37,12 @@ public partial class MainWindow
                     links.UnionWith(Directory.GetFiles(folder, "*.lnk", depth));
             }
 
+            string shortcutName = ShortcutFileName();
+            var ownFolders = new[] { folders[0].Path, AppContext.BaseDirectory };
             if (create)
             {
-                links.Add(Path.Combine(folders[0].Path, "SoundboardVB.lnk"));
-                links.Add(Path.Combine(AppContext.BaseDirectory, "SoundboardVB.lnk"));
+                foreach (string folder in ownFolders)
+                    links.Add(Path.Combine(folder, shortcutName + ".lnk"));
             }
 
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
@@ -60,6 +62,27 @@ public partial class MainWindow
                 updated++;
             }
 
+            if (create)
+            {
+                // Replace the shortcuts we created earlier under another name, so renaming leaves no duplicates.
+                foreach (string oldName in new[] { "SoundboardVB", _config.ShortcutName })
+                {
+                    if (string.IsNullOrEmpty(oldName) || string.Equals(oldName, shortcutName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    foreach (string folder in ownFolders)
+                    {
+                        string old = Path.Combine(folder, oldName + ".lnk");
+                        if (File.Exists(old)
+                            && string.Equals((string)shell.CreateShortcut(old).TargetPath, exe, StringComparison.OrdinalIgnoreCase))
+                        {
+                            File.Delete(old);
+                        }
+                    }
+                }
+                _config.ShortcutName = shortcutName;
+                SaveConfig();
+            }
+
             SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0, IntPtr.Zero, IntPtr.Zero);
             StatusText.Text = _lang.Format("ShortcutDone", updated);
         }
@@ -67,6 +90,15 @@ public partial class MainWindow
         {
             StatusText.Text = _lang.Format("ShortcutFailed", ex.Message);
         }
+    }
+
+    /// <summary>The custom app name as a legal file name; the original name when none is set.</summary>
+    private string ShortcutFileName()
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        string name = new string((_config.CustomTitle ?? string.Empty)
+            .Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        return name.Length == 0 ? "SoundboardVB" : name;
     }
 
     /// <summary>Converts any supported image to a multi-size .ico, which is what shortcuts require.</summary>

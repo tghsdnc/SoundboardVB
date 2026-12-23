@@ -130,7 +130,15 @@ public partial class MainWindow
             Padding = new Thickness(10, 2, 10, 2),
             HorizontalAlignment = HorizontalAlignment.Left
         };
-        shortcut.Click += (_, _) => SyncShortcuts(create: true);
+        shortcut.Click += (_, _) =>
+        {
+            // Use what is typed right now, not only what was saved when the window last closed.
+            string typed = nameBox.Text.Trim();
+            _config.CustomTitle = typed.Length == 0 ? null : typed;
+            ApplyBranding();
+            SaveConfig();
+            SyncShortcuts(create: true);
+        };
         root.Children.Add(shortcut);
         root.Children.Add(new TextBlock
         {
