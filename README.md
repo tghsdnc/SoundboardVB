@@ -79,4 +79,6 @@ dotnet publish SoundboardVB.csproj -c Release --self-contained false -p:EnableCo
 
 ## 许可证
 
-[MIT](LICENSE)。使用 [NAudio](https://github.com/naudio/NAudio)（MIT）。
+本项目以 [GNU General Public License v3.0](LICENSE) 发布：可以自由使用、修改和分发；分发本程序或其修改版时，需要同样以 GPL v3 提供对应源码。软件不附带任何担保。
+
+依赖库 [NAudio](https://github.com/naudio/NAudio) 使用 MIT 许可证。
