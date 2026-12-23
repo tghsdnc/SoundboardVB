@@ -7,7 +7,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SoundboardVB</AssemblyName>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
+    <Company>tghsdnc</Company>
+    <Product>SoundboardVB</Product>
+    <Description>VB-Cable soundboard. Open source: https://github.com/tghsdnc/SoundboardVB</Description>
+    <Copyright>Copyright (c) 2026 tghsdnc</Copyright>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <RootNamespace>SoundboardVB</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

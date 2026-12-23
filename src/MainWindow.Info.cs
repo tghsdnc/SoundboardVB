@@ -109,6 +109,7 @@ public partial class MainWindow
             ApplyBranding();
             preview.Source = Icon;
             SaveConfig();
+            SyncShortcuts(create: false);
         };
         reset.Click += (_, _) =>
         {
@@ -116,11 +117,28 @@ public partial class MainWindow
             ApplyBranding();
             preview.Source = Icon;
             SaveConfig();
+            SyncShortcuts(create: false);
         };
         iconRow.Children.Add(preview);
         iconRow.Children.Add(choose);
         iconRow.Children.Add(reset);
         root.Children.Add(iconRow);
+
+        var shortcut = new Button
+        {
+            Content = _lang["CreateShortcut"],
+            Padding = new Thickness(10, 2, 10, 2),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        shortcut.Click += (_, _) => SyncShortcuts(create: true);
+        root.Children.Add(shortcut);
+        root.Children.Add(new TextBlock
+        {
+            Text = _lang["ShortcutNote"],
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.7,
+            Margin = new Thickness(0, 4, 0, 12)
+        });
         root.Children.Add(new TextBlock
         {
             Text = $"{_lang["Version"]} {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}",
