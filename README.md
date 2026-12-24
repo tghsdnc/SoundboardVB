@@ -2,6 +2,10 @@
 
 Windows 上的 VB-Cable 音频控制板（WPF / .NET 10，x64）。把音效和你的麦克风送进虚拟声卡，让语音软件或游戏里的对方听到。
 
+[[https://img.shields.io/badge/分支-main%20(WPF]-blue)](https://github.com/tghsdnc/SoundboardVB/tree/main)
+[[https://img.shields.io/badge/切换到-winui3-green]](https://github.com/tghsdnc/SoundboardVB/tree/winui3)
+
+
 ## 功能
 
 - **音效按钮**：点击或拖入音频（wav、mp3、m4a、aac、flac、wma、aiff），按钮数量随窗口大小变化，支持延迟播放。
