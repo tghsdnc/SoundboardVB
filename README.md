@@ -2,8 +2,8 @@
 
 Windows 上的 VB-Cable 音频控制板（**WinUI 3 / .NET 10 / NativeAOT**，x64）。把音效和你的麦克风送进虚拟声卡，让语音软件或游戏里的对方听到。
 
-<a href="https://github.com/tghsdnc/SoundboardVB/tree/main"><img src="https://img.shields.io/badge/切换到-main%20WPF-blue" alt="main WPF"></a>
 <a href="https://github.com/tghsdnc/SoundboardVB/tree/winui3"><img src="https://img.shields.io/badge/分支-winui3-green" alt="winui3"></a>
+<a href="https://github.com/tghsdnc/SoundboardVB/tree/main"><img src="https://img.shields.io/badge/切换到-main%20WPF-blue" alt="main WPF"></a>
 
 > **已知360等杀软使用NativeAOT版本会报银狐病毒,详情见下文**  
 
