@@ -871,17 +871,12 @@ public sealed class AudioEngine : IDisposable
         try
         {
             GC.Collect(2, GCCollectionMode.Optimized, false);
-            GC.WaitForPendingFinalizers();
-            SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
         }
         catch
         {
-            // Best-effort memory trim.
+            // Best-effort memory cleanup.
         }
     }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
 
     public void Dispose()
     {
