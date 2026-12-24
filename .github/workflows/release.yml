@@ -17,23 +17,29 @@ jobs:
       matrix:
         include:
           - name: net10
-            artifact: SoundboardVB-win-x64-net10
+            exe_name: SoundboardVB-win-x64-net10
             tfm: net10.0-windows10.0.19041.0
             min_os: 10.0.17763.0
             aot: 'false'
             self_contained: 'false'
+            single_file: 'true'
+            extra: '-p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false'
           - name: win11-nativeaot
-            artifact: SoundboardVB-win11-x64-nativeaot
+            exe_name: SoundboardVB-win11-x64-nativeaot
             tfm: net10.0-windows10.0.22621.0
             min_os: 10.0.22000.0
             aot: 'true'
             self_contained: 'true'
+            single_file: 'false'
+            extra: ''
           - name: win10-nativeaot
-            artifact: SoundboardVB-win10-x64-nativeaot
+            exe_name: SoundboardVB-win10-x64-nativeaot
             tfm: net10.0-windows10.0.19041.0
             min_os: 10.0.17763.0
             aot: 'true'
             self_contained: 'true'
+            single_file: 'false'
+            extra: ''
 
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +57,10 @@ jobs:
             -p:TargetFramework=${{ matrix.tfm }} `
             -p:TargetPlatformMinVersion=${{ matrix.min_os }} `
             -p:PublishAot=${{ matrix.aot }} `
-            -p:SelfContained=${{ matrix.self_contained }}
+            -p:SelfContained=${{ matrix.self_contained }} `
+            -p:PublishSingleFile=${{ matrix.single_file }} `
+            -p:WindowsAppSDKSelfContained=false `
+            ${{ matrix.extra }}
 
       - name: Publish (${{ matrix.name }})
         shell: pwsh
@@ -64,24 +73,28 @@ jobs:
             -p:TargetPlatformMinVersion=${{ matrix.min_os }} `
             -p:PublishAot=${{ matrix.aot }} `
             -p:SelfContained=${{ matrix.self_contained }} `
+            -p:PublishSingleFile=${{ matrix.single_file }} `
+            -p:WindowsAppSDKSelfContained=false `
+            ${{ matrix.extra }} `
             --no-restore `
-            -o "out/${{ matrix.artifact }}"
+            -o "out/${{ matrix.name }}"
 
-      - name: Archive (${{ matrix.name }})
+      - name: Collect exe (${{ matrix.name }})
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $zipName = if ("${{ github.ref_type }}" -eq "tag") {
-            "dist/${{ matrix.artifact }}-${{ github.ref_name }}.zip"
+          $outExe = if ("${{ github.ref_type }}" -eq "tag") {
+            "dist/${{ matrix.exe_name }}-${{ github.ref_name }}.exe"
           } else {
-            "dist/${{ matrix.artifact }}.zip"
+            "dist/${{ matrix.exe_name }}.exe"
           }
-          Compress-Archive -Path "out/${{ matrix.artifact }}\*" -DestinationPath $zipName -Force
+          Copy-Item "out/${{ matrix.name }}/SoundboardVB.exe" $outExe -Force
+          Get-Item $outExe | Select-Object Name, Length
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: dist/*.zip
+          name: ${{ matrix.exe_name }}
+          path: dist/*.exe
           if-no-files-found: error
 
   release:
@@ -102,5 +115,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $files = Get-ChildItem artifacts -Filter "*.zip" | ForEach-Object { $_.FullName }
+          $files = Get-ChildItem artifacts -Filter "*.exe" | ForEach-Object { $_.FullName }
           gh release create $tag @files lang/ja-JP.json --title $tag --generate-notes

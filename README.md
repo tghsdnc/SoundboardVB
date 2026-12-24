@@ -16,13 +16,13 @@ Windows 上的 VB-Cable 音频控制板（**WinUI 3 / .NET 10 / NativeAOT**，x6
 
 ## 下载
 
-在 [Releases](https://github.com/tghsdnc/SoundboardVB/releases/latest) 或 Actions 构建产物中下载压缩包，**完整解压到一个可写文件夹**后运行 `SoundboardVB.exe`（`config.json` 会生成在同目录）。
+在 [Releases](https://github.com/tghsdnc/SoundboardVB/releases/latest) 或 Actions 构建产物中直接下载单体 `.exe` 文件，放入一个可写文件夹运行（`config.json` 会生成在它旁边）。
 
-| 压缩包 | 说明 |
+| 文件 | 说明 |
 |---|---|
-| `SoundboardVB-win11-x64-nativeaot-*.zip` | Windows 11 NativeAOT 版（自带运行时，启动快） |
-| `SoundboardVB-win10-x64-nativeaot-*.zip` | Windows 10 NativeAOT 版（兼容 Win10 1809+，自带运行时） |
-| `SoundboardVB-win-x64-net10-*.zip` | .NET 10 通用版（非 AOT，需先安装 [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)） |
+| `SoundboardVB-win11-x64-nativeaot-*.exe` | Windows 11 NativeAOT 单体 exe（启动快；需安装 [Windows App Runtime 1.8](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)） |
+| `SoundboardVB-win10-x64-nativeaot-*.exe` | Windows 10 NativeAOT 单体 exe（兼容 Win10 1809+；需安装 Windows App Runtime 1.8） |
+| `SoundboardVB-win-x64-net10-*.exe` | .NET 10 通用版 `PublishSingleFile` 单体 exe（需安装 [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) 和 Windows App Runtime 1.8） |
 
 仅支持 Windows x64（WinUI 3 程序，没有 macOS / Linux 版本）。
 
