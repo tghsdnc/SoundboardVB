@@ -9,7 +9,8 @@ public enum VoiceEffectMode
     Helium,     // 氦气
     Sf6,        // SF6 (六氟化硫)
     Robot,      // 机器人
-    Radio       // 对讲机
+    Radio,      // 对讲机
+    Vibrato     // 颤音
 }
 
 public static class VoiceEffectCatalog
@@ -22,6 +23,7 @@ public static class VoiceEffectCatalog
         VoiceEffectMode.Sf6,
         VoiceEffectMode.Robot,
         VoiceEffectMode.Radio,
+        VoiceEffectMode.Vibrato,
     };
 
     public static VoiceEffectMode FromId(string? id)
@@ -36,6 +38,7 @@ public static class VoiceEffectCatalog
             "SF6" or "FS6" => VoiceEffectMode.Sf6,
             "机器人" => VoiceEffectMode.Robot,
             "对讲机" => VoiceEffectMode.Radio,
+            "颤音" => VoiceEffectMode.Vibrato,
             _ => VoiceEffectMode.None
         };
     }
@@ -181,6 +184,18 @@ public sealed class VoiceEffectSampleProvider : ISampleProvider
                         _lpState[c] += radioLpAlpha * (hp - _lpState[c]);
                         float wet = MathF.Tanh(_lpState[c] * (1.5f + 2.0f * amt)) * 0.95f;
                         buffer[frameOffset + c] = x * (1f - amt) + wet * amt;
+                    }
+                    break;
+                }
+                case VoiceEffectMode.Vibrato:
+                {
+                    // Pitch wobble: read through a short delay whose length swings at ~6 Hz.
+                    double delay = _sampleRate * (0.004 + 0.003 * amt * Math.Sin(_lfoPhase));
+                    _lfoPhase += 2.0 * Math.PI * 6.0 / _sampleRate;
+                    if (_lfoPhase >= 2.0 * Math.PI) _lfoPhase -= 2.0 * Math.PI;
+                    for (int c = 0; c < _channels; c++)
+                    {
+                        buffer[frameOffset + c] = ReadInterpolated(delay, c);
                     }
                     break;
                 }

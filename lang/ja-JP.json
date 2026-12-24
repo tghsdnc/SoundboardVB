@@ -39,6 +39,7 @@
   "Effect_Sf6": "SF6 (六フッ化硫黄)",
   "Effect_Robot": "ロボット",
   "Effect_Radio": "無線機",
+  "Effect_Vibrato": "ビブラート",
   "MenuHotKey": "ショートカットを設定...",
   "HotKeyTitle": "ショートカット設定",
   "HotKeyPrompt": "割り当てるキーを押してください（Escでキャンセル）。バックグラウンドでも有効です。",
