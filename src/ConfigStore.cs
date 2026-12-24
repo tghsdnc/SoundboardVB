@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SoundboardVB;
 
@@ -44,14 +45,18 @@ public sealed class AppConfig
     public List<SoundSlotConfig> Slots { get; set; } = new();
 }
 
+[JsonSourceGenerationOptions(WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
+[JsonSerializable(typeof(AppConfig))]
+[JsonSerializable(typeof(SoundSlotConfig))]
+[JsonSerializable(typeof(List<SoundSlotConfig>))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+internal sealed partial class AppJsonContext : JsonSerializerContext
+{
+}
+
 public static class ConfigStore
 {
     private static readonly string ConfigPath = Path.Combine(AppContext.BaseDirectory, "config.json");
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true
-    };
 
     public static AppConfig Load()
     {
@@ -60,7 +65,7 @@ public static class ConfigStore
             if (File.Exists(ConfigPath))
             {
                 string json = File.ReadAllText(ConfigPath);
-                var cfg = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions);
+                var cfg = JsonSerializer.Deserialize(json, AppJsonContext.Default.AppConfig);
                 if (cfg != null)
                 {
                     if (cfg.SlotCount < 1) cfg.SlotCount = 16;
@@ -85,7 +90,7 @@ public static class ConfigStore
     {
         try
         {
-            string json = JsonSerializer.Serialize(config, JsonOptions);
+            string json = JsonSerializer.Serialize(config, AppJsonContext.Default.AppConfig);
             string tmp = ConfigPath + ".tmp";
             File.WriteAllText(tmp, json);
             File.Move(tmp, ConfigPath, overwrite: true);

@@ -1,76 +1,91 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Media;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace SoundboardVB;
 
-/// <summary>Centered label with an outline; WPF's TextBlock cannot stroke glyphs.</summary>
-public sealed class OutlinedText : FrameworkElement
+public sealed partial class MainWindow
 {
-    public string Text { get; init; } = string.Empty;
-    public Brush Fill { get; init; } = Brushes.Black;
-    public Brush? Stroke { get; init; }
-    public double StrokeThickness { get; init; }
-    public int MaxLines { get; init; } = 2;
-
-    private FormattedText Build(double width)
+    private static bool TryParseColor(string? hex, out Color color)
     {
-        var text = new FormattedText(
-            Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(TextElement.GetFontFamily(this), TextElement.GetFontStyle(this),
-                TextElement.GetFontWeight(this), TextElement.GetFontStretch(this)),
-            TextElement.GetFontSize(this), Fill, VisualTreeHelper.GetDpi(this).PixelsPerDip)
+        color = default;
+        if (string.IsNullOrWhiteSpace(hex)) return false;
+        string s = hex.Trim().TrimStart('#');
+        if (s.Length == 6 && uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint rgb))
         {
-            TextAlignment = TextAlignment.Center,
-            MaxLineCount = MaxLines,
-            Trimming = TextTrimming.CharacterEllipsis
-        };
-        if (width > 0 && !double.IsInfinity(width)) text.MaxTextWidth = width;
-        return text;
-    }
-
-    protected override Size MeasureOverride(Size available)
-    {
-        var text = Build(available.Width);
-        double width = double.IsInfinity(available.Width) ? text.Width : available.Width;
-        return new Size(width, text.Height);
-    }
-
-    protected override void OnRender(DrawingContext dc)
-    {
-        var geometry = Build(ActualWidth).BuildGeometry(new Point(0, 0));
-        if (Stroke != null && StrokeThickness > 0)
-        {
-            // Stroke first, fill on top, so only the outer half of the pen stays visible.
-            dc.DrawGeometry(null, new Pen(Stroke, StrokeThickness * 2) { LineJoin = PenLineJoin.Round }, geometry);
+            color = Color.FromArgb(255, (byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF));
+            return true;
         }
-        dc.DrawGeometry(Fill, null, geometry);
+        if (s.Length == 8 && uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint argb))
+        {
+            color = Color.FromArgb((byte)((argb >> 24) & 0xFF), (byte)((argb >> 16) & 0xFF), (byte)((argb >> 8) & 0xFF), (byte)(argb & 0xFF));
+            return true;
+        }
+        return false;
     }
-}
 
-public partial class MainWindow
-{
-    private static Brush? ParseBrush(string? hex)
-    {
-        if (string.IsNullOrWhiteSpace(hex)) return null;
-        try
-        {
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex.Trim()));
-            brush.Freeze();
-            return brush;
-        }
-        catch (FormatException)
-        {
-            return null;
-        }
-    }
+    private static Brush? ParseBrush(string? hex) =>
+        TryParseColor(hex, out var c) ? new SolidColorBrush(c) : null;
 
     private static VoiceEffectMode? SlotEffect(SoundSlotConfig slot) =>
         string.IsNullOrEmpty(slot.Effect) ? null : VoiceEffectCatalog.FromId(slot.Effect);
 
-    /// <summary>Pad content: name (optionally colored/outlined) plus a small hotkey / effect line.</summary>
+    /// <summary>Zero-dependency GPU-rendered outlined text using 8 offset stroke TextBlocks.</summary>
+    private static UIElement CreateOutlinedText(
+        string text,
+        Brush? fill,
+        Brush? stroke,
+        double strokeThickness,
+        int maxLines,
+        double fontSize = 12,
+        bool bold = false)
+    {
+        var grid = new Grid();
+        if (stroke != null && strokeThickness > 0)
+        {
+            double d = Math.Clamp(strokeThickness, 0.5, 4.0);
+            (double dx, double dy)[] offsets =
+            {
+                (-d, 0), (d, 0), (0, -d), (0, d),
+                (-d * 0.7, -d * 0.7), (d * 0.7, -d * 0.7),
+                (-d * 0.7, d * 0.7), (d * 0.7, d * 0.7)
+            };
+            foreach (var (dx, dy) in offsets)
+            {
+                grid.Children.Add(new TextBlock
+                {
+                    Text = text,
+                    Foreground = stroke,
+                    FontSize = fontSize,
+                    FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = maxLines > 1 ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxLines = maxLines,
+                    RenderTransform = new TranslateTransform { X = dx, Y = dy }
+                });
+            }
+        }
+
+        var top = new TextBlock
+        {
+            Text = text,
+            FontSize = fontSize,
+            FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = maxLines > 1 ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = maxLines
+        };
+        if (fill != null) top.Foreground = fill;
+        grid.Children.Add(top);
+        return grid;
+    }
+
     private UIElement BuildPadContent(SoundSlotConfig slot, string label)
     {
         var tags = new List<string>(2);
@@ -87,16 +102,15 @@ public partial class MainWindow
                 Text = label,
                 TextWrapping = hasTags ? TextWrapping.NoWrap : TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            }
-            : new OutlinedText
-            {
-                Text = label,
-                Fill = fill ?? SystemColors.ControlTextBrush,
-                Stroke = stroke,
-                StrokeThickness = slot.OutlineThickness,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = hasTags ? 1 : 2
-            };
+            }
+            : CreateOutlinedText(
+                label,
+                fill,
+                stroke,
+                slot.OutlineThickness,
+                hasTags ? 1 : 2);
 
         if (!hasTags) return name;
 
@@ -107,37 +121,41 @@ public partial class MainWindow
             Text = string.Join(" ", tags),
             FontSize = 9,
             FontWeight = FontWeights.Normal,
-            Foreground = SystemColors.GrayTextBrush,
+            Opacity = 0.65,
             TextAlignment = TextAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         return panel;
     }
 
-    private void AddStyleMenuItems(ContextMenu menu, int index)
+    private void AddStyleMenuItems(MenuFlyout menu, int index)
     {
-        var effectMenu = new MenuItem { Header = _lang["MenuEffect"] };
+        var effectMenu = new MenuFlyoutSubItem { Text = _lang["MenuEffect"] };
         var choices = new List<VoiceEffectMode?> { null };
         choices.AddRange(VoiceEffectCatalog.AllModes.Select(m => (VoiceEffectMode?)m));
         foreach (var choice in choices)
         {
-            var item = new MenuItem
+            var item = new ToggleMenuFlyoutItem
             {
-                Header = choice is VoiceEffectMode m ? _lang.EffectName(m) : _lang["EffectFollow"],
+                Text = choice is VoiceEffectMode m ? _lang.EffectName(m) : _lang["EffectFollow"],
                 Tag = choice?.ToString()
             };
             item.Click += (_, _) => SetSlotEffect(index, (string?)item.Tag);
             effectMenu.Items.Add(item);
         }
-        effectMenu.SubmenuOpened += (_, _) =>
+
+        menu.Opening += (_, _) =>
         {
             string? current = GetSlot(index)?.Effect;
-            foreach (MenuItem item in effectMenu.Items)
-                item.IsChecked = string.Equals((string?)item.Tag, current, StringComparison.OrdinalIgnoreCase);
+            foreach (var obj in effectMenu.Items)
+            {
+                if (obj is ToggleMenuFlyoutItem ti)
+                    ti.IsChecked = string.Equals((string?)ti.Tag, current, StringComparison.OrdinalIgnoreCase);
+            }
         };
 
-        var styleItem = new MenuItem { Header = _lang["MenuStyle"] };
-        styleItem.Click += (_, _) => PromptTextStyle(index);
+        var styleItem = new MenuFlyoutItem { Text = _lang["MenuStyle"] };
+        styleItem.Click += async (_, _) => await PromptTextStyleAsync(index);
 
         menu.Items.Add(effectMenu);
         menu.Items.Add(styleItem);
@@ -152,12 +170,12 @@ public partial class MainWindow
             return;
         }
 
-        slot.Effect = effect;   // applies from the next playback
+        slot.Effect = effect;
         SaveConfig();
         UpdatePadVisual(index);
     }
 
-    private void PromptTextStyle(int index)
+    private async Task PromptTextStyleAsync(int index)
     {
         var slot = GetSlot(index);
         if (slot == null || string.IsNullOrEmpty(slot.FilePath))
@@ -166,34 +184,30 @@ public partial class MainWindow
             return;
         }
 
-        var dialog = new Window
+        var root = new StackPanel { Spacing = 8, MinWidth = 300 };
+        var preview = new ContentControl
         {
-            Title = _lang["MenuStyle"].TrimEnd('.'),
-            Width = 330,
-            SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-            Owner = this
+            Height = 38,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
         };
-        var root = new StackPanel { Margin = new Thickness(12) };
-        var preview = new ContentControl { Height = 36, FontSize = 16, FontWeight = FontWeights.Bold };
 
         TextBox AddColorRow(string title, string? initial)
         {
-            root.Children.Add(new TextBlock { Text = title, Margin = new Thickness(0, 0, 0, 3) });
-            var box = new TextBox { Text = initial ?? string.Empty, Width = 80 };
-            var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            root.Children.Add(new TextBlock { Text = title });
+            var box = new TextBox { Text = initial ?? string.Empty, Width = 92, Padding = new Thickness(6, 3, 6, 3) };
+            var row = new WrapPanel();
             foreach (string hex in new[] { "", "#FFFFFF", "#000000", "#E53935", "#FB8C00", "#FDD835", "#43A047", "#1E88E5", "#8E24AA" })
             {
                 var swatch = new Button
                 {
-                    Width = 22,
-                    Height = 22,
-                    Margin = new Thickness(0, 0, 3, 0),
-                    Content = hex.Length == 0 ? "✕" : null,
-                    ToolTip = hex.Length == 0 ? _lang["DefaultStyle"] : hex
+                    Width = 24,
+                    Height = 24,
+                    Padding = new Thickness(0),
+                    Margin = new Thickness(0, 0, 3, 3),
+                    Content = hex.Length == 0 ? "✕" : null
                 };
+                ToolTipService.SetToolTip(swatch, hex.Length == 0 ? _lang["DefaultStyle"] : hex);
                 if (ParseBrush(hex) is Brush b) swatch.Background = b;
                 swatch.Click += (_, _) => box.Text = hex;
                 row.Children.Add(swatch);
@@ -207,50 +221,53 @@ public partial class MainWindow
         var outlineBox = AddColorRow(_lang["OutlineColor"], slot.OutlineColor);
 
         root.Children.Add(new TextBlock { Text = _lang["OutlineWidth"] });
-        var width = new Slider
+        var widthSlider = new Slider
         {
-            Minimum = 0.5, Maximum = 4, TickFrequency = 0.5, IsSnapToTickEnabled = true,
-            Value = slot.OutlineThickness, Margin = new Thickness(0, 0, 0, 8)
+            Minimum = 0.5,
+            Maximum = 4.0,
+            StepFrequency = 0.5,
+            Value = Math.Clamp(slot.OutlineThickness, 0.5, 4.0)
         };
-        root.Children.Add(width);
+        root.Children.Add(widthSlider);
         root.Children.Add(preview);
 
-        var applyAll = new CheckBox { Content = _lang["ApplyAll"], Margin = new Thickness(0, 6, 0, 10) };
+        var applyAll = new CheckBox { Content = _lang["ApplyAll"] };
         root.Children.Add(applyAll);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var ok = new Button { Content = _lang["Ok"], Width = 70, IsDefault = true, Margin = new Thickness(0, 0, 6, 0) };
-        var cancel = new Button { Content = _lang["Cancel"], Width = 70, IsCancel = true };
-        ok.Click += (_, _) => dialog.DialogResult = true;
-        buttons.Children.Add(ok);
-        buttons.Children.Add(cancel);
-        root.Children.Add(buttons);
-        dialog.Content = root;
+        void Refresh() => preview.Content = CreateOutlinedText(
+            string.IsNullOrWhiteSpace(slot.Name) ? _lang["Unnamed"] : slot.Name,
+            ParseBrush(textBox.Text),
+            ParseBrush(outlineBox.Text),
+            widthSlider.Value,
+            1,
+            fontSize: 16,
+            bold: true);
 
-        void Refresh() => preview.Content = new OutlinedText
-        {
-            Text = string.IsNullOrWhiteSpace(slot.Name) ? _lang["Unnamed"] : slot.Name,
-            Fill = ParseBrush(textBox.Text) ?? SystemColors.ControlTextBrush,
-            Stroke = ParseBrush(outlineBox.Text),
-            StrokeThickness = width.Value,
-            MaxLines = 1
-        };
         textBox.TextChanged += (_, _) => Refresh();
         outlineBox.TextChanged += (_, _) => Refresh();
-        width.ValueChanged += (_, _) => Refresh();
+        widthSlider.ValueChanged += (_, _) => Refresh();
         Refresh();
 
-        if (dialog.ShowDialog() != true) return;
+        var dialog = new ContentDialog
+        {
+            Title = _lang["MenuStyle"].TrimEnd('.'),
+            Content = root,
+            PrimaryButtonText = _lang["Ok"],
+            CloseButtonText = _lang["Cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = RootGrid.XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
         var targets = applyAll.IsChecked == true
             ? _config.Slots.Where(s => !string.IsNullOrEmpty(s.FilePath)).ToList()
             : new List<SoundSlotConfig> { slot };
         foreach (var target in targets)
         {
-            // Invalid or empty input falls back to the default look.
             target.TextColor = ParseBrush(textBox.Text) == null ? null : textBox.Text.Trim();
             target.OutlineColor = ParseBrush(outlineBox.Text) == null ? null : outlineBox.Text.Trim();
-            target.OutlineThickness = width.Value;
+            target.OutlineThickness = widthSlider.Value;
             UpdatePadVisual(target.Index);
         }
         SaveConfig();

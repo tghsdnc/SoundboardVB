@@ -2,35 +2,58 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion Condition="'$(TargetPlatformMinVersion)' == ''">10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>SoundboardVB</RootNamespace>
     <AssemblyName>SoundboardVB</AssemblyName>
     <Version>1.2.0</Version>
     <Company>tghsdnc</Company>
     <Product>SoundboardVB</Product>
-    <Description>VB-Cable soundboard. Open source: https://github.com/tghsdnc/SoundboardVB</Description>
+    <Description>VB-Cable soundboard (WinUI 3 + NativeAOT). Open source: https://github.com/tghsdnc/SoundboardVB</Description>
     <Copyright>Copyright (c) 2026 tghsdnc</Copyright>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <RootNamespace>SoundboardVB</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <PublishReadyToRun>false</PublishReadyToRun>
-    <ServerGarbageCollection>false</ServerGarbageCollection>
-    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
-    <TieredCompilation>true</TieredCompilation>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <PlatformTarget>x64</PlatformTarget>
+
+    <!-- NativeAOT (can be overridden via -p:PublishAot=false) -->
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
+    <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <IlcGenerateCompleteTypeMetadata>false</IlcGenerateCompleteTypeMetadata>
+    <TrimMode>partial</TrimMode>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Include="app.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\lang\**\*.*">
+      <Link>lang\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260209005" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7705" />
     <PackageReference Include="NAudio" Version="2.2.1" />
-    <Resource Include="app.ico" />
   </ItemGroup>
 
 </Project>

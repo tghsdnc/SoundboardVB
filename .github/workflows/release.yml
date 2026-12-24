@@ -1,31 +1,106 @@
-name: release
+name: build-and-release
+
 on:
   push:
+    branches: ['main']
     tags: ['v*']
+  workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
-  release:
+  build:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: net10
+            artifact: SoundboardVB-win-x64-net10
+            tfm: net10.0-windows10.0.19041.0
+            min_os: 10.0.17763.0
+            aot: 'false'
+            self_contained: 'false'
+          - name: win11-nativeaot
+            artifact: SoundboardVB-win11-x64-nativeaot
+            tfm: net10.0-windows10.0.22621.0
+            min_os: 10.0.22000.0
+            aot: 'true'
+            self_contained: 'true'
+          - name: win10-nativeaot
+            artifact: SoundboardVB-win10-x64-nativeaot
+            tfm: net10.0-windows10.0.19041.0
+            min_os: 10.0.17763.0
+            aot: 'true'
+            self_contained: 'true'
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Publish both variants
+
+      - name: Restore (${{ matrix.name }})
         shell: pwsh
-        working-directory: src
         run: |
-          dotnet publish SoundboardVB.csproj -c Release -o ../out/sc
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet publish SoundboardVB.csproj -c Release --self-contained false -p:EnableCompressionInSingleFile=false -o ../out/fd
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Create release
+          dotnet restore src/SoundboardVB.csproj `
+            -r win-x64 `
+            -p:Platform=x64 `
+            -p:TargetFramework=${{ matrix.tfm }} `
+            -p:TargetPlatformMinVersion=${{ matrix.min_os }} `
+            -p:PublishAot=${{ matrix.aot }} `
+            -p:SelfContained=${{ matrix.self_contained }}
+
+      - name: Publish (${{ matrix.name }})
+        shell: pwsh
+        run: |
+          dotnet publish src/SoundboardVB.csproj `
+            -c Release `
+            -r win-x64 `
+            -p:Platform=x64 `
+            -p:TargetFramework=${{ matrix.tfm }} `
+            -p:TargetPlatformMinVersion=${{ matrix.min_os }} `
+            -p:PublishAot=${{ matrix.aot }} `
+            -p:SelfContained=${{ matrix.self_contained }} `
+            --no-restore `
+            -o "out/${{ matrix.artifact }}"
+
+      - name: Archive (${{ matrix.name }})
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $zipName = if ("${{ github.ref_type }}" -eq "tag") {
+            "dist/${{ matrix.artifact }}-${{ github.ref_name }}.zip"
+          } else {
+            "dist/${{ matrix.artifact }}.zip"
+          }
+          Compress-Archive -Path "out/${{ matrix.artifact }}\*" -DestinationPath $zipName -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          Copy-Item out/sc/SoundboardVB.exe "SoundboardVB-$tag-win-x64.exe"
-          Copy-Item out/fd/SoundboardVB.exe "SoundboardVB-$tag-win-x64-requires-net10.exe"
-          gh release create $tag "SoundboardVB-$tag-win-x64.exe" "SoundboardVB-$tag-win-x64-requires-net10.exe" lang/ja-JP.json --title $tag --generate-notes
+          $files = Get-ChildItem artifacts -Filter "*.zip" | ForEach-Object { $_.FullName }
+          gh release create $tag @files lang/ja-JP.json --title $tag --generate-notes

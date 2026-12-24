@@ -1,102 +1,133 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Input;
-using System.Windows.Interop;
+using Windows.System;
 
 namespace SoundboardVB;
 
+[Flags]
+public enum HotKeyModifiers : uint
+{
+    None = 0,
+    Alt = 0x0001,
+    Control = 0x0002,
+    Shift = 0x0004,
+    Windows = 0x0008
+}
+
 /// <summary>
-/// Converts between the stored hotkey text ("Ctrl+Alt+F1") and WPF / Win32 values.
+/// Converts between stored hotkey text ("Ctrl+Alt+F1") and Win32 / WinRT VirtualKey values.
 /// </summary>
 public static class HotKeyText
 {
-    public const uint ModAlt = 0x0001;
-    public const uint ModControl = 0x0002;
-    public const uint ModShift = 0x0004;
-    public const uint ModWin = 0x0008;
-
-    public static string Format(ModifierKeys mods, Key key)
+    public static string Format(HotKeyModifiers mods, VirtualKey key)
     {
         var parts = new List<string>(5);
-        if (mods.HasFlag(ModifierKeys.Control)) parts.Add("Ctrl");
-        if (mods.HasFlag(ModifierKeys.Alt)) parts.Add("Alt");
-        if (mods.HasFlag(ModifierKeys.Shift)) parts.Add("Shift");
-        if (mods.HasFlag(ModifierKeys.Windows)) parts.Add("Win");
+        if (mods.HasFlag(HotKeyModifiers.Control)) parts.Add("Ctrl");
+        if (mods.HasFlag(HotKeyModifiers.Alt)) parts.Add("Alt");
+        if (mods.HasFlag(HotKeyModifiers.Shift)) parts.Add("Shift");
+        if (mods.HasFlag(HotKeyModifiers.Windows)) parts.Add("Win");
         parts.Add(KeyName(key));
         return string.Join("+", parts);
     }
 
-    private static string KeyName(Key key) => key switch
+    private static string KeyName(VirtualKey key) => key switch
     {
-        >= Key.D0 and <= Key.D9 => ((int)key - (int)Key.D0).ToString(),
+        >= VirtualKey.Number0 and <= VirtualKey.Number9 => ((int)key - (int)VirtualKey.Number0).ToString(),
         _ => key.ToString()
     };
 
-    public static bool TryParse(string? text, out ModifierKeys mods, out Key key)
+    public static bool TryParse(string? text, out HotKeyModifiers mods, out VirtualKey key)
     {
-        mods = ModifierKeys.None;
-        key = Key.None;
+        mods = HotKeyModifiers.None;
+        key = VirtualKey.None;
         if (string.IsNullOrWhiteSpace(text)) return false;
 
         foreach (string raw in text.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             switch (raw.ToLowerInvariant())
             {
-                case "ctrl": case "control": mods |= ModifierKeys.Control; continue;
-                case "alt": mods |= ModifierKeys.Alt; continue;
-                case "shift": mods |= ModifierKeys.Shift; continue;
-                case "win": case "windows": mods |= ModifierKeys.Windows; continue;
+                case "ctrl": case "control": mods |= HotKeyModifiers.Control; continue;
+                case "alt": mods |= HotKeyModifiers.Alt; continue;
+                case "shift": mods |= HotKeyModifiers.Shift; continue;
+                case "win": case "windows": mods |= HotKeyModifiers.Windows; continue;
             }
 
-            if (key != Key.None) return false; // more than one main key
+            if (key != VirtualKey.None) return false;
 
             if (raw.Length == 1 && char.IsDigit(raw[0]))
             {
-                key = Key.D0 + (raw[0] - '0');
+                key = VirtualKey.Number0 + (raw[0] - '0');
             }
-            else if (!Enum.TryParse(raw, ignoreCase: true, out key) || key == Key.None)
+            else if (raw.Length == 2 && (raw[0] == 'D' || raw[0] == 'd') && char.IsDigit(raw[1]))
+            {
+                // Backward compatibility with WPF-saved "D0".."D9" hotkey strings.
+                key = VirtualKey.Number0 + (raw[1] - '0');
+            }
+            else if (string.Equals(raw, "Return", StringComparison.OrdinalIgnoreCase))
+            {
+                key = VirtualKey.Enter;
+            }
+            else if (string.Equals(raw, "Back", StringComparison.OrdinalIgnoreCase))
+            {
+                key = VirtualKey.Back;
+            }
+            else if (!Enum.TryParse(raw, ignoreCase: true, out key) || key == VirtualKey.None)
             {
                 return false;
             }
         }
 
-        return key != Key.None;
+        return key != VirtualKey.None;
     }
 
-    public static bool TryToNative(ModifierKeys mods, Key key, out uint fsModifiers, out uint virtualKey)
+    public static bool TryToNative(HotKeyModifiers mods, VirtualKey key, out uint fsModifiers, out uint virtualKey)
     {
-        fsModifiers = 0;
-        if (mods.HasFlag(ModifierKeys.Alt)) fsModifiers |= ModAlt;
-        if (mods.HasFlag(ModifierKeys.Control)) fsModifiers |= ModControl;
-        if (mods.HasFlag(ModifierKeys.Shift)) fsModifiers |= ModShift;
-        if (mods.HasFlag(ModifierKeys.Windows)) fsModifiers |= ModWin;
-
-        virtualKey = (uint)KeyInterop.VirtualKeyFromKey(key);
+        fsModifiers = (uint)mods;
+        virtualKey = (uint)key;
         return virtualKey != 0;
     }
 }
 
 /// <summary>
-/// System-wide hotkeys (work while the window is not focused) via RegisterHotKey.
+/// System-wide hotkeys (work while the window is not focused) via RegisterHotKey + SetWindowSubclass.
 /// Hotkey id = slot index + 1. All callbacks arrive on the UI thread.
+/// 100% NativeAOT-compatible (uses UnmanagedCallersOnly).
 /// </summary>
-public sealed class HotKeyManager : IDisposable
+public sealed unsafe class HotKeyManager : IDisposable
 {
     private const int WM_HOTKEY = 0x0312;
     private const uint MOD_NOREPEAT = 0x4000;
+    private const nuint SubclassId = 0x5342_484B; // 'SBHK'
+
+    private static HotKeyManager? _activeInstance;
 
     private readonly HashSet<int> _registeredIds = new();
-    private HwndSource? _source;
     private IntPtr _hwnd;
+    private bool _subclassed;
 
     public event Action<int>? Triggered;
 
-    public void Attach(Window window)
+    public void Attach(IntPtr hwnd)
     {
-        if (_source != null) return;
-        _hwnd = new WindowInteropHelper(window).Handle;
-        _source = HwndSource.FromHwnd(_hwnd);
-        _source?.AddHook(WndProc);
+        if (_subclassed || hwnd == IntPtr.Zero) return;
+        _hwnd = hwnd;
+        _activeInstance = this;
+        _subclassed = SetWindowSubclass(_hwnd, &SubclassProc, SubclassId, 0);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
+    private static nint SubclassProc(IntPtr hWnd, uint uMsg, nuint wParam, nint lParam, nuint uIdSubclass, nuint dwRefData)
+    {
+        if (uMsg == WM_HOTKEY && _activeInstance is HotKeyManager mgr)
+        {
+            int id = (int)wParam;
+            if (mgr._registeredIds.Contains(id))
+            {
+                mgr.Triggered?.Invoke(id - 1);
+                return 0;
+            }
+        }
+        return DefSubclassProc(hWnd, uMsg, wParam, lParam);
     }
 
     public bool Register(int slotIndex, string hotKeyText, out string? error)
@@ -147,25 +178,18 @@ public sealed class HotKeyManager : IDisposable
         _registeredIds.Clear();
     }
 
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (msg == WM_HOTKEY)
-        {
-            int id = wParam.ToInt32();
-            if (_registeredIds.Contains(id))
-            {
-                handled = true;
-                Triggered?.Invoke(id - 1);
-            }
-        }
-        return IntPtr.Zero;
-    }
-
     public void Dispose()
     {
         UnregisterAll();
-        _source?.RemoveHook(WndProc);
-        _source = null;
+        if (_subclassed && _hwnd != IntPtr.Zero)
+        {
+            RemoveWindowSubclass(_hwnd, &SubclassProc, SubclassId);
+            _subclassed = false;
+        }
+        if (ReferenceEquals(_activeInstance, this))
+        {
+            _activeInstance = null;
+        }
         _hwnd = IntPtr.Zero;
     }
 
@@ -174,4 +198,20 @@ public sealed class HotKeyManager : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool SetWindowSubclass(
+        IntPtr hWnd,
+        delegate* unmanaged[Stdcall]<IntPtr, uint, nuint, nint, nuint, nuint, nint> pfnSubclass,
+        nuint uIdSubclass,
+        nuint dwRefData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool RemoveWindowSubclass(
+        IntPtr hWnd,
+        delegate* unmanaged[Stdcall]<IntPtr, uint, nuint, nint, nuint, nuint, nint> pfnSubclass,
+        nuint uIdSubclass);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(IntPtr hWnd, uint uMsg, nuint wParam, nint lParam);
 }

@@ -1,6 +1,6 @@
 # SoundboardVB
 
-Windows 上的 VB-Cable 音频控制板（WPF / .NET 10，x64）。把音效和你的麦克风送进虚拟声卡，让语音软件或游戏里的对方听到。
+Windows 上的 VB-Cable 音频控制板（**WinUI 3 / .NET 10 / NativeAOT**，x64）。把音效和你的麦克风送进虚拟声卡，让语音软件或游戏里的对方听到。
 
 ## 功能
 
@@ -10,20 +10,21 @@ Windows 上的 VB-Cable 音频控制板（WPF / .NET 10，x64）。把音效和�
 - **直通**：麦克风送到虚拟声卡。
 - **麦克风侦听**：在本机听到带变音的自己。
 - **语音包监听**：在本机听到按钮音效。
-- **外观**：按钮文字颜色与描边，自定义程序名称和图标；可创建使用自定义图标的快捷方式（exe 本身的图标不变）。
+- **外观**：按钮文字颜色与描边（GPU 叠层描边），自定义程序名称和图标；可创建使用自定义图标的快捷方式（通过 NativeAOT 兼容的 COM vtable 实现）。
 - **相对路径模式**：在“设置”里切换，便于整个文件夹搬移。
-- **多语言**：内置中文、English，可用 JSON 扩展。
+- **多语言**：内置中文、English，可用 `lang/*.json` 扩展。
 
 ## 下载
 
-在 [Releases](https://github.com/tghsdnc/SoundboardVB/releases/latest) 下载 exe，直接运行，无需安装。
+在 [Releases](https://github.com/tghsdnc/SoundboardVB/releases/latest) 或 Actions 构建产物中下载压缩包，**完整解压到一个可写文件夹**后运行 `SoundboardVB.exe`（`config.json` 会生成在同目录）。
 
-| 文件 | 说明 |
+| 压缩包 | 说明 |
 |---|---|
-| `SoundboardVB-版本-win-x64.exe` | 自带运行时 |
-| `SoundboardVB-版本-win-x64-requires-net10.exe` | 体积小，需先安装 [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| `SoundboardVB-win11-x64-nativeaot-*.zip` | Windows 11 NativeAOT 版（自带运行时，启动快） |
+| `SoundboardVB-win10-x64-nativeaot-*.zip` | Windows 10 NativeAOT 版（兼容 Win10 1809+，自带运行时） |
+| `SoundboardVB-win-x64-net10-*.zip` | .NET 10 通用版（非 AOT，需先安装 [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)） |
 
-仅支持 Windows（WPF 程序，没有 macOS / Linux 版本）。建议把 exe 放在单独的可写文件夹里，配置 `config.json` 会生成在它旁边。
+仅支持 Windows x64（WinUI 3 程序，没有 macOS / Linux 版本）。
 
 ## 使用
 
@@ -67,15 +68,20 @@ lang\
 
 ## 构建
 
-需要 .NET 10 SDK（或更新版本）。
+需要 .NET 10 SDK 与 Visual Studio「使用 C++ 的桌面开发」工作负载（NativeAOT 链接需要）：
 
-```
-cd src
-dotnet publish SoundboardVB.csproj -c Release
-dotnet publish SoundboardVB.csproj -c Release --self-contained false -p:EnableCompressionInSingleFile=false
+```powershell
+# Win11 NativeAOT
+dotnet publish src/SoundboardVB.csproj -c Release -r win-x64 -p:Platform=x64 -p:TargetFramework=net10.0-windows10.0.22621.0 -p:TargetPlatformMinVersion=10.0.22000.0 -p:PublishAot=true -p:SelfContained=true -o out/win11
+
+# Win10 NativeAOT
+dotnet publish src/SoundboardVB.csproj -c Release -r win-x64 -p:Platform=x64 -p:TargetFramework=net10.0-windows10.0.19041.0 -p:TargetPlatformMinVersion=10.0.17763.0 -p:PublishAot=true -p:SelfContained=true -o out/win10
+
+# .NET 10 通用版（框架依赖）
+dotnet publish src/SoundboardVB.csproj -c Release -r win-x64 -p:Platform=x64 -p:TargetFramework=net10.0-windows10.0.19041.0 -p:TargetPlatformMinVersion=10.0.17763.0 -p:PublishAot=false -p:SelfContained=false -o out/net10
 ```
 
-推送 `v*` 标签会由 GitHub Actions 自动构建并发布。
+推送到 `main` 会自动触发 GitHub Actions 编译并上传 Artifacts；推送 `v*` 标签会自动创建 Release 并上传三个版本的压缩包。
 
 ## 许可证
 

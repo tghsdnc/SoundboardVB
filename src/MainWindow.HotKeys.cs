@@ -1,14 +1,16 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
+using Microsoft.UI.Input;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.System;
+using Windows.UI.Core;
 
 namespace SoundboardVB;
 
-public partial class MainWindow
+public sealed partial class MainWindow
 {
-    // ---------------------------------------------------------------- Hotkeys
-
     private void OnHotKeyTriggered(int index)
     {
         var slot = GetSlot(index);
@@ -17,7 +19,6 @@ public partial class MainWindow
         _ = PlaySlotAsync(index, slot);
     }
 
-    /// <summary>(Re)registers every configured hotkey. Returns how many failed (e.g. taken by another app).</summary>
     private int RegisterAllHotKeys()
     {
         _hotkeys.UnregisterAll();
@@ -31,7 +32,24 @@ public partial class MainWindow
         return failed;
     }
 
-    private void PromptHotKey(int index)
+    private static HotKeyModifiers GetCurrentModifiers()
+    {
+        static bool IsDown(VirtualKey vk) =>
+            InputKeyboardSource.GetKeyStateForCurrentThread(vk).HasFlag(CoreVirtualKeyStates.Down);
+
+        HotKeyModifiers mods = HotKeyModifiers.None;
+        if (IsDown(VirtualKey.Control) || IsDown(VirtualKey.LeftControl) || IsDown(VirtualKey.RightControl))
+            mods |= HotKeyModifiers.Control;
+        if (IsDown(VirtualKey.Menu) || IsDown(VirtualKey.LeftMenu) || IsDown(VirtualKey.RightMenu))
+            mods |= HotKeyModifiers.Alt;
+        if (IsDown(VirtualKey.Shift) || IsDown(VirtualKey.LeftShift) || IsDown(VirtualKey.RightShift))
+            mods |= HotKeyModifiers.Shift;
+        if (IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows))
+            mods |= HotKeyModifiers.Windows;
+        return mods;
+    }
+
+    private async Task PromptHotKeyAsync(int index)
     {
         var slot = GetSlot(index);
         if (slot == null || string.IsNullOrEmpty(slot.FilePath))
@@ -43,23 +61,11 @@ public partial class MainWindow
         string? original = string.IsNullOrEmpty(slot.HotKey) ? null : slot.HotKey;
         string? pending = original;
 
-        var dialog = new Window
-        {
-            Title = _lang["HotKeyTitle"],
-            Width = 340,
-            Height = 200,
-            ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-            Owner = this
-        };
-
-        var root = new StackPanel { Margin = new Thickness(12) };
+        var root = new StackPanel { Spacing = 10, MinWidth = 300 };
         root.Children.Add(new TextBlock
         {
             Text = _lang["HotKeyPrompt"],
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 8)
+            TextWrapping = TextWrapping.Wrap
         });
 
         var display = new TextBlock
@@ -69,76 +75,67 @@ public partial class MainWindow
             FontWeight = FontWeights.SemiBold,
             TextAlignment = TextAlignment.Center
         };
-        root.Children.Add(new Border
+
+        var captureBox = new Border
         {
-            BorderBrush = SystemColors.ControlDarkBrush,
+            BorderBrush = (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"],
             BorderThickness = new Thickness(1),
-            Padding = new Thickness(8, 6, 8, 6),
-            Margin = new Thickness(0, 0, 0, 12),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(8, 10, 8, 10),
             Child = display
-        });
-
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right
         };
-        var clearBtn = new Button { Content = _lang["Clear"], Width = 70, Margin = new Thickness(0, 0, 6, 0) };
-        var okBtn = new Button { Content = _lang["Ok"], Width = 70, Margin = new Thickness(0, 0, 6, 0) };
-        var cancelBtn = new Button { Content = _lang["Cancel"], Width = 70 };
-        buttons.Children.Add(clearBtn);
-        buttons.Children.Add(okBtn);
-        buttons.Children.Add(cancelBtn);
-        root.Children.Add(buttons);
-        dialog.Content = root;
+        root.Children.Add(captureBox);
 
+        var clearBtn = new Button { Content = _lang["Clear"], HorizontalAlignment = HorizontalAlignment.Right };
         clearBtn.Click += (_, _) =>
         {
             pending = null;
             display.Text = _lang["HotKeyNone"];
         };
-        okBtn.Click += (_, _) => dialog.DialogResult = true;
-        cancelBtn.Click += (_, _) => dialog.DialogResult = false;
+        root.Children.Add(clearBtn);
 
-        // Capture every key (Enter/Space/Tab included) so it becomes the binding instead of "clicking" a button.
-        dialog.PreviewKeyDown += (sender, e) =>
+        var dialog = new ContentDialog
         {
-            e.Handled = true;
+            Title = _lang["HotKeyTitle"],
+            Content = root,
+            PrimaryButtonText = _lang["Ok"],
+            CloseButtonText = _lang["Cancel"],
+            DefaultButton = ContentDialogButton.None,
+            XamlRoot = RootGrid.XamlRoot
+        };
 
-            Key key = e.Key switch
-            {
-                Key.System => e.SystemKey,
-                Key.ImeProcessed => e.ImeProcessedKey,
-                _ => e.Key
-            };
-
-            if (key is Key.None or Key.DeadCharProcessed
-                or Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
-                or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin)
+        dialog.PreviewKeyDown += (_, e) =>
+        {
+            var key = e.Key;
+            if (key is VirtualKey.None
+                or VirtualKey.Control or VirtualKey.LeftControl or VirtualKey.RightControl
+                or VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift
+                or VirtualKey.Menu or VirtualKey.LeftMenu or VirtualKey.RightMenu
+                or VirtualKey.LeftWindows or VirtualKey.RightWindows)
             {
                 return;
             }
 
-            var mods = Keyboard.Modifiers;
-            if (key == Key.Escape && mods == ModifierKeys.None)
+            var mods = GetCurrentModifiers();
+            if (key == VirtualKey.Escape && mods == HotKeyModifiers.None)
             {
-                dialog.DialogResult = false;
+                // Let Escape close the dialog naturally.
                 return;
             }
 
-            if (HotKeyText.TryToNative(mods, key, out _, out _))
+            if (HotKeyText.TryToNative(mods, key, out uint _, out uint _))
             {
                 pending = HotKeyText.Format(mods, key);
                 display.Text = pending;
+                e.Handled = true;
             }
         };
 
-        // Registered hotkeys would swallow the very keys we want to capture, so release them while the dialog is open.
         _hotkeys.UnregisterAll();
         try
         {
-            bool? result = dialog.ShowDialog();
-            if (result != true || string.Equals(pending, original, StringComparison.OrdinalIgnoreCase))
+            var result = await dialog.ShowAsync();
+            if (result != ContentDialogResult.Primary || string.Equals(pending, original, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
@@ -154,7 +151,6 @@ public partial class MainWindow
                     return;
                 }
 
-                // Probe: is the combination free system-wide (not taken by another program)?
                 bool free = _hotkeys.Register(index, pending, out _);
                 _hotkeys.Unregister(index);
                 if (!free)
@@ -196,7 +192,6 @@ public partial class MainWindow
         SaveConfig();
     }
 
-    /// <summary>If the toggle is on, (re)starts mic monitoring on the selected input and keeps button/config in step.</summary>
     private void SyncMicMonitor()
     {
         if (MicMonitorBtn.IsChecked != true) return;

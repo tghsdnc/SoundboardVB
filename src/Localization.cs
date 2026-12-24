@@ -9,7 +9,7 @@ public sealed record LanguageOption(string Code, string DisplayName)
 }
 
 /// <summary>
-/// Lightweight built-in + external JSON multi-language manager.
+/// Lightweight built-in + external JSON multi-language manager (NativeAOT-safe via source generator).
 /// Drop any &lt;code&gt;.json file into a "lang/" folder next to the exe to add a new language.
 /// </summary>
 public sealed class Localization
@@ -45,11 +45,7 @@ public sealed class Localization
                 try
                 {
                     string json = File.ReadAllText(file);
-                    var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json, new JsonSerializerOptions
-                    {
-                        ReadCommentHandling = JsonCommentHandling.Skip,
-                        AllowTrailingCommas = true
-                    });
+                    var dict = JsonSerializer.Deserialize(json, AppJsonContext.Default.DictionaryStringString);
                     if (dict == null || dict.Count == 0) continue;
 
                     string code = Path.GetFileNameWithoutExtension(file);
@@ -59,7 +55,6 @@ public sealed class Localization
 
                     if (_packs.ContainsKey(code))
                     {
-                        // Merge overrides into existing built-in language.
                         foreach (var kv in dict)
                         {
                             _packs[code][kv.Key] = kv.Value;
@@ -117,7 +112,6 @@ public sealed class Localization
         }
         catch (FormatException)
         {
-            // A broken placeholder in an external language file must not crash the app.
             string fallback = EnUs.TryGetValue(key, out var en) ? en : key;
             return string.Format(fallback, args);
         }
@@ -179,7 +173,31 @@ public sealed class Localization
         ["HotKeyInUse"] = "{0} 已被「{1}」使用",
         ["HotKeyRegisterFailed"] = "快捷键 {0} 注册失败（可能被其他程序占用）",
         ["HotKeyStartupFail"] = "{0} 个快捷键注册失败（可能被其他程序占用）",
-        ["Monitor"] = "语音包监听", ["MenuEffect"] = "变声", ["EffectFollow"] = "跟随全局", ["MenuStyle"] = "文字样式...", ["TextColor"] = "文字颜色（可输入 #RRGGBB）", ["OutlineColor"] = "描边颜色", ["OutlineWidth"] = "描边粗细", ["ApplyAll"] = "应用到所有按钮", ["DefaultStyle"] = "默认", ["Info"] = "设置", ["CustomName"] = "程序名称（留空使用默认）", ["CustomIcon"] = "程序图标", ["ChooseIcon"] = "选择图片...", ["ResetDefault"] = "恢复默认", ["IconLoadFailed"] = "无法加载图标: {0}", ["CreateShortcut"] = "创建快捷方式（桌面和程序文件夹）", ["ShortcutNote"] = "exe 文件本身的图标不会改变；快捷方式使用自定义图标。", ["ShortcutDone"] = "已更新 {0} 个快捷方式", ["ShortcutFailed"] = "快捷方式更新失败: {0}", ["Version"] = "版本", ["RelativePath"] = "使用相对路径", ["RelativeTip"] = "音频路径相对于程序所在文件夹保存；把程序和音频一起移动后仍然可用。", ["RelativeOn"] = "已切换为相对路径", ["RelativeOff"] = "已切换为绝对路径", ["Close"] = "关闭",
+        ["Monitor"] = "语音包监听",
+        ["MenuEffect"] = "变声",
+        ["EffectFollow"] = "跟随全局",
+        ["MenuStyle"] = "文字样式...",
+        ["TextColor"] = "文字颜色（可输入 #RRGGBB）",
+        ["OutlineColor"] = "描边颜色",
+        ["OutlineWidth"] = "描边粗细",
+        ["ApplyAll"] = "应用到所有按钮",
+        ["DefaultStyle"] = "默认",
+        ["Info"] = "设置",
+        ["CustomName"] = "程序名称（留空使用默认）",
+        ["CustomIcon"] = "程序图标",
+        ["ChooseIcon"] = "选择图片...",
+        ["ResetDefault"] = "恢复默认",
+        ["IconLoadFailed"] = "无法加载图标: {0}",
+        ["CreateShortcut"] = "创建快捷方式（桌面和程序文件夹）",
+        ["ShortcutNote"] = "exe 文件本身的图标不会改变；快捷方式使用自定义图标。",
+        ["ShortcutDone"] = "已更新 {0} 个快捷方式",
+        ["ShortcutFailed"] = "快捷方式更新失败: {0}",
+        ["Version"] = "版本",
+        ["RelativePath"] = "使用相对路径",
+        ["RelativeTip"] = "音频路径相对于程序所在文件夹保存；把程序和音频一起移动后仍然可用。",
+        ["RelativeOn"] = "已切换为相对路径",
+        ["RelativeOff"] = "已切换为绝对路径",
+        ["Close"] = "关闭",
         ["MonitorTip"] = "把按钮声音同时从本机播放设备播出（不含麦克风，带按钮的变声效果）",
         ["MonitorOn"] = "语音包监听已开启: {0}",
         ["MonitorOff"] = "语音包监听已关闭",
@@ -247,7 +265,31 @@ public sealed class Localization
         ["HotKeyInUse"] = "{0} is already used by \"{1}\"",
         ["HotKeyRegisterFailed"] = "Could not register {0} (maybe used by another app)",
         ["HotKeyStartupFail"] = "{0} hotkey(s) failed to register (maybe used by another app)",
-        ["Monitor"] = "Pad monitor", ["MenuEffect"] = "Voice effect", ["EffectFollow"] = "Follow global", ["MenuStyle"] = "Text style...", ["TextColor"] = "Text color (#RRGGBB allowed)", ["OutlineColor"] = "Outline color", ["OutlineWidth"] = "Outline width", ["ApplyAll"] = "Apply to all pads", ["DefaultStyle"] = "Default", ["Info"] = "Settings", ["CustomName"] = "App name (empty = default)", ["CustomIcon"] = "App icon", ["ChooseIcon"] = "Choose image...", ["ResetDefault"] = "Reset", ["IconLoadFailed"] = "Cannot load icon: {0}", ["CreateShortcut"] = "Create shortcuts (desktop and app folder)", ["ShortcutNote"] = "The exe keeps its own icon; shortcuts use your custom icon.", ["ShortcutDone"] = "{0} shortcut(s) updated", ["ShortcutFailed"] = "Shortcut update failed: {0}", ["Version"] = "Version", ["RelativePath"] = "Use relative paths", ["RelativeTip"] = "Audio paths are saved relative to the app folder, so app and audio can be moved together.", ["RelativeOn"] = "Switched to relative paths", ["RelativeOff"] = "Switched to absolute paths", ["Close"] = "Close",
+        ["Monitor"] = "Pad monitor",
+        ["MenuEffect"] = "Voice effect",
+        ["EffectFollow"] = "Follow global",
+        ["MenuStyle"] = "Text style...",
+        ["TextColor"] = "Text color (#RRGGBB allowed)",
+        ["OutlineColor"] = "Outline color",
+        ["OutlineWidth"] = "Outline width",
+        ["ApplyAll"] = "Apply to all pads",
+        ["DefaultStyle"] = "Default",
+        ["Info"] = "Settings",
+        ["CustomName"] = "App name (empty = default)",
+        ["CustomIcon"] = "App icon",
+        ["ChooseIcon"] = "Choose image...",
+        ["ResetDefault"] = "Reset",
+        ["IconLoadFailed"] = "Cannot load icon: {0}",
+        ["CreateShortcut"] = "Create shortcuts (desktop and app folder)",
+        ["ShortcutNote"] = "The exe keeps its own icon; shortcuts use your custom icon.",
+        ["ShortcutDone"] = "{0} shortcut(s) updated",
+        ["ShortcutFailed"] = "Shortcut update failed: {0}",
+        ["Version"] = "Version",
+        ["RelativePath"] = "Use relative paths",
+        ["RelativeTip"] = "Audio paths are saved relative to the app folder, so app and audio can be moved together.",
+        ["RelativeOn"] = "Switched to relative paths",
+        ["RelativeOff"] = "Switched to absolute paths",
+        ["Close"] = "Close",
         ["MonitorTip"] = "Also play pad sounds on your local playback device (no mic; includes pad voice effects)",
         ["MonitorOn"] = "Monitor on: {0}",
         ["MonitorOff"] = "Monitor off",

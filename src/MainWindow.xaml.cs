@@ -1,23 +1,29 @@
 using System.Globalization;
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Threading;
-using Microsoft.Win32;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics;
+using Windows.Storage;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
 
 namespace SoundboardVB;
 
-public partial class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private sealed record EffectOption(VoiceEffectMode Mode, string DisplayName)
     {
         public override string ToString() => DisplayName;
     }
 
-    // Slightly larger fixed button size; resizing adds/removes columns and rows automatically.
-    private const double PadWidth = 100;
-    private const double PadHeight = 46;
+    private const double PadWidth = 104;
+    private const double PadHeight = 48;
     private const double PadMargin = 2;
     private const double CellWidth = PadWidth + PadMargin * 2;
     private const double CellHeight = PadHeight + PadMargin * 2;
@@ -29,35 +35,35 @@ public partial class MainWindow : Window
     private readonly HashSet<int> _playingSlots = new();
     private readonly Dictionary<int, CancellationTokenSource> _pendingDelays = new();
     private readonly HotKeyManager _hotkeys = new();
+    private readonly IntPtr _hwnd;
+    private readonly AppWindow _appWindow;
 
     private bool _initializing = true;
     private bool _updatingEffects;
     private bool _syncingMicVol;
     private bool _syncingSoundVol;
     private bool _syncingIntensity;
+    private bool _disposed;
 
     public MainWindow()
     {
         InitializeComponent();
 
+        _hwnd = WindowNative.GetWindowHandle(this);
+        var windowId = Win32Interop.GetWindowIdFromWindow(_hwnd);
+        _appWindow = AppWindow.GetFromWindowId(windowId);
+
         _config = ConfigStore.Load();
         _lang.SetLanguage(_config.Language);
 
-        double maxW = SystemParameters.VirtualScreenWidth;
-        double maxH = SystemParameters.VirtualScreenHeight;
-        Width = Math.Clamp(_config.WindowWidth, MinWidth, Math.Max(MinWidth, maxW));
-        Height = Math.Clamp(_config.WindowHeight, MinHeight, Math.Max(MinHeight, maxH));
+        int w = (int)Math.Clamp(_config.WindowWidth, 560, 4096);
+        int h = (int)Math.Clamp(_config.WindowHeight, 360, 4096);
+        _appWindow.Resize(new SizeInt32(w, h));
+        _appWindow.Closing += OnAppWindowClosing;
 
         _hotkeys.Triggered += OnHotKeyTriggered;
-        SourceInitialized += (_, _) =>
-        {
-            _hotkeys.Attach(this);
-            int failed = RegisterAllHotKeys();
-            if (failed > 0)
-            {
-                StatusText.Text = _lang.Format("HotKeyStartupFail", failed);
-            }
-        };
+        _hotkeys.Attach(_hwnd);
+        int failedHotKeys = RegisterAllHotKeys();
 
         _audio.SlotPlayingChanged += OnSlotPlayingChanged;
         _audio.StatusMessage += OnAudioStatusMessage;
@@ -77,16 +83,12 @@ public partial class MainWindow : Window
         _audio.MicVolume = micPct / 100f;
         _audio.EffectIntensity = intensityPct / 100f;
 
-        // Language dropdown
         LanguageCombo.ItemsSource = _lang.AvailableLanguages;
         LanguageCombo.SelectedItem = _lang.AvailableLanguages.FirstOrDefault(l =>
             string.Equals(l.Code, _lang.CurrentCode, StringComparison.OrdinalIgnoreCase))
             ?? _lang.AvailableLanguages.FirstOrDefault();
 
-        // Voice effect preset
         _audio.VoiceEffect = VoiceEffectCatalog.FromId(_config.VoiceEffect);
-
-        // Play delay
         DelayTextBox.Text = _config.PlayDelaySeconds.ToString("0.##", CultureInfo.InvariantCulture);
 
         ApplyLanguage();
@@ -102,6 +104,11 @@ public partial class MainWindow : Window
 
         UpdateStatusBar();
 
+        if (failedHotKeys > 0)
+        {
+            StatusText.Text = _lang.Format("HotKeyStartupFail", failedHotKeys);
+        }
+
         if (_config.MonitorEnabled)
         {
             bool monitorOk = _audio.TrySetMonitor(true, out _);
@@ -115,10 +122,10 @@ public partial class MainWindow : Window
             SyncMicMonitor();
         }
 
-        Loaded += (_, _) =>
+        RootGrid.Loaded += (_, _) =>
         {
             UpdateResponsiveGrid();
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, AudioEngine.TrimWorkingSet);
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, AudioEngine.TrimWorkingSet);
         };
     }
 
@@ -137,9 +144,9 @@ public partial class MainWindow : Window
         StopAllBtn.Content = _lang["Stop"];
         InfoBtn.Content = _lang["Info"];
         MonitorBtn.Content = _lang["Monitor"];
-        MonitorBtn.ToolTip = _lang["MonitorTip"];
+        ToolTipService.SetToolTip(MonitorBtn, _lang["MonitorTip"]);
         MicMonitorBtn.Content = _lang["MicMonitor"];
-        MicMonitorBtn.ToolTip = _lang["MicMonitorTip"];
+        ToolTipService.SetToolTip(MicMonitorBtn, _lang["MicMonitorTip"]);
 
         _updatingEffects = true;
         var currentMode = _audio.VoiceEffect;
@@ -201,11 +208,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (_initializing || WindowState != WindowState.Normal) return;
-        _config.WindowWidth = ActualWidth;
-        _config.WindowHeight = ActualHeight;
+        if (_initializing) return;
+        if (_appWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Restored)
+        {
+            _config.WindowWidth = _appWindow.Size.Width;
+            _config.WindowHeight = _appWindow.Size.Height;
+        }
     }
 
     private void PadScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -291,31 +301,31 @@ public partial class MainWindow : Window
 
     private void UpdatePadContextMenu(Button btn, int index)
     {
-        var menu = new ContextMenu();
+        var menu = new MenuFlyout();
 
-        var stopItem = new MenuItem { Header = _lang["MenuStop"] };
+        var stopItem = new MenuFlyoutItem { Text = _lang["MenuStop"] };
         stopItem.Click += (_, _) => StopSlotAndDelay(index);
 
-        var assignItem = new MenuItem { Header = _lang["MenuChange"] };
-        assignItem.Click += (_, _) => PickAndAssignFile(index);
+        var assignItem = new MenuFlyoutItem { Text = _lang["MenuChange"] };
+        assignItem.Click += async (_, _) => await PickAndAssignFileAsync(index);
 
-        var renameItem = new MenuItem { Header = _lang["MenuRename"] };
-        renameItem.Click += (_, _) => PromptRename(index);
+        var renameItem = new MenuFlyoutItem { Text = _lang["MenuRename"] };
+        renameItem.Click += async (_, _) => await PromptRenameAsync(index);
 
-        var hotkeyItem = new MenuItem { Header = _lang["MenuHotKey"] };
-        hotkeyItem.Click += (_, _) => PromptHotKey(index);
+        var hotkeyItem = new MenuFlyoutItem { Text = _lang["MenuHotKey"] };
+        hotkeyItem.Click += async (_, _) => await PromptHotKeyAsync(index);
 
-        var clearItem = new MenuItem { Header = _lang["MenuClear"] };
+        var clearItem = new MenuFlyoutItem { Text = _lang["MenuClear"] };
         clearItem.Click += (_, _) => ClearSlot(index);
 
         menu.Items.Add(stopItem);
-        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(assignItem);
         menu.Items.Add(renameItem);
         menu.Items.Add(hotkeyItem);
         AddStyleMenuItems(menu, index);
         menu.Items.Add(clearItem);
-        btn.ContextMenu = menu;
+        btn.ContextFlyout = menu;
     }
 
     private SoundSlotConfig? GetSlot(int index) =>
@@ -337,19 +347,22 @@ public partial class MainWindow : Window
             btn.Content = new TextBlock
             {
                 Text = "+",
-                Foreground = SystemColors.GrayTextBrush,
+                Opacity = 0.5,
                 TextAlignment = TextAlignment.Center
             };
-            btn.ToolTip = _lang["EmptySlotTip"];
+            ToolTipService.SetToolTip(btn, _lang["EmptySlotTip"]);
         }
         else
         {
             string label = string.IsNullOrWhiteSpace(slot.Name) ? _lang["Unnamed"] : slot.Name;
             string prefix = isPlaying ? "▶ " : (isDelayed ? "⏳ " : "");
             btn.FontWeight = isPlaying ? FontWeights.Bold : FontWeights.Normal;
-            btn.Foreground = isPlaying ? Brushes.DarkGreen : SystemColors.ControlTextBrush;
+            if (isPlaying)
+                btn.Foreground = new SolidColorBrush(Colors.ForestGreen);
+            else
+                btn.ClearValue(Control.ForegroundProperty);
             btn.Content = BuildPadContent(slot, prefix + label);
-            btn.ToolTip = string.IsNullOrEmpty(slot.HotKey) ? slot.FilePath : slot.FilePath + "\n[" + slot.HotKey + "]";
+            ToolTipService.SetToolTip(btn, string.IsNullOrEmpty(slot.HotKey) ? slot.FilePath : slot.FilePath + "\n[" + slot.HotKey + "]");
         }
     }
 
@@ -360,7 +373,7 @@ public partial class MainWindow : Window
         var slot = GetSlot(index);
         if (slot == null || string.IsNullOrEmpty(slot.FilePath))
         {
-            PickAndAssignFile(index);
+            await PickAndAssignFileAsync(index);
             return;
         }
 
@@ -435,33 +448,37 @@ public partial class MainWindow : Window
 
     private void PadButton_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
-            ? DragDropEffects.Copy
-            : DragDropEffects.None;
-        e.Handled = true;
+        e.AcceptedOperation = e.DataView.Contains(StandardDataFormats.StorageItems)
+            ? DataPackageOperation.Copy
+            : DataPackageOperation.None;
     }
 
-    private void PadButton_Drop(object sender, DragEventArgs e)
+    private async void PadButton_Drop(object sender, DragEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not int index) return;
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+
+        var items = await e.DataView.GetStorageItemsAsync();
+        var file = items.OfType<StorageFile>().FirstOrDefault();
+        if (file != null)
         {
-            AssignFile(index, files[0]);
+            AssignFile(index, file.Path);
         }
     }
 
-    private void PickAndAssignFile(int index)
+    private async Task PickAndAssignFileAsync(int index)
     {
-        var dialog = new OpenFileDialog
+        var picker = new FileOpenPicker();
+        InitializeWithWindow.Initialize(picker, _hwnd);
+        foreach (var ext in new[] { ".wav", ".mp3", ".m4a", ".aac", ".flac", ".wma", ".aiff", ".aif" })
         {
-            Title = _lang["PickAudioTitle"],
-            Filter = _lang["AudioFilter"],
-            CheckFileExists = true
-        };
+            picker.FileTypeFilter.Add(ext);
+        }
 
-        if (dialog.ShowDialog(this) == true)
+        var file = await picker.PickSingleFileAsync();
+        if (file != null)
         {
-            AssignFile(index, dialog.FileName);
+            AssignFile(index, file.Path);
         }
     }
 
@@ -484,43 +501,25 @@ public partial class MainWindow : Window
         StatusText.Text = _lang.Format("Bound", autoName);
     }
 
-    private void PromptRename(int index)
+    private async Task PromptRenameAsync(int index)
     {
         var slot = GetSlot(index);
         if (slot == null || string.IsNullOrEmpty(slot.FilePath)) return;
 
-        var dialog = new Window
+        var box = new TextBox { Text = slot.Name };
+        box.SelectAll();
+
+        var dialog = new ContentDialog
         {
             Title = _lang["RenameTitle"],
-            Width = 280,
-            Height = 120,
-            ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Owner = this
+            Content = box,
+            PrimaryButtonText = _lang["Ok"],
+            CloseButtonText = _lang["Cancel"],
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = RootGrid.XamlRoot
         };
 
-        var root = new StackPanel { Margin = new Thickness(10) };
-        var box = new TextBox
-        {
-            Text = slot.Name,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        var okBtn = new Button
-        {
-            Content = _lang["Ok"],
-            Width = 70,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            IsDefault = true
-        };
-        okBtn.Click += (_, _) => dialog.DialogResult = true;
-
-        root.Children.Add(box);
-        root.Children.Add(okBtn);
-        dialog.Content = root;
-        box.SelectAll();
-        box.Focus();
-
-        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(box.Text))
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text))
         {
             slot.Name = box.Text.Trim();
             SaveConfig();
@@ -609,7 +608,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void IntensitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void IntensitySlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (_syncingIntensity || IntensityBox == null) return;
         int pct = (int)Math.Round(e.NewValue);
@@ -675,7 +674,7 @@ public partial class MainWindow : Window
         StatusText.Text = _lang["Refreshed"];
     }
 
-    private void MicVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void MicVolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (_syncingMicVol || MicVolumeBox == null) return;
         int pct = (int)Math.Round(e.NewValue);
@@ -705,7 +704,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SoundVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void SoundVolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (_syncingSoundVol || SoundVolumeBox == null) return;
         int pct = (int)Math.Round(e.NewValue);
@@ -748,7 +747,7 @@ public partial class MainWindow : Window
 
     private void OnSlotPlayingChanged(int slotIndex, bool isPlaying)
     {
-        Dispatcher.BeginInvoke(() =>
+        DispatcherQueue.TryEnqueue(() =>
         {
             if (isPlaying)
                 _playingSlots.Add(slotIndex);
@@ -762,7 +761,7 @@ public partial class MainWindow : Window
 
     private void OnAudioStatusMessage(string msg)
     {
-        Dispatcher.BeginInvoke(() => StatusText.Text = msg);
+        DispatcherQueue.TryEnqueue(() => StatusText.Text = msg);
     }
 
     private void UpdateStatusBar()
@@ -779,12 +778,15 @@ public partial class MainWindow : Window
 
     private void SaveConfig() => ConfigStore.Save(_config);
 
-    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (WindowState == WindowState.Normal)
+        if (_disposed) return;
+        _disposed = true;
+
+        if (_appWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Restored)
         {
-            _config.WindowWidth = ActualWidth;
-            _config.WindowHeight = ActualHeight;
+            _config.WindowWidth = _appWindow.Size.Width;
+            _config.WindowHeight = _appWindow.Size.Height;
         }
         CancelAllDelays();
         SaveConfig();
